@@ -373,6 +373,23 @@ def test_create_classifier_falls_back_to_openai_without_key(
     assert fallback.classify_calls == ["明日は雨が降る"]
 
 
+def test_verbose_flag_reaches_classifier(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_classifier_factory(model: str, **kwargs: Any) -> FakeClassifier:
+        captured.update(kwargs)
+        return FakeClassifier()
+
+    monkeypatch.setattr(
+        "yak.main.create_backend", lambda model, **kwargs: FakeBackend()
+    )
+    monkeypatch.setattr("yak.main.create_classifier", fake_classifier_factory)
+    CliRunner().invoke(main, ["-v", "hello"])
+    assert captured["verbose"] is True
+    CliRunner().invoke(main, ["hello"])
+    assert captured["verbose"] is False
+
+
 def test_oneline_dictionary_outputs_first_meaning(
     fake_backend: FakeBackend,
 ) -> None:

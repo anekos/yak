@@ -1,3 +1,5 @@
+import sys
+
 from yak.backends.base import ModeClassifier
 from yak.models import ModeDecision
 
@@ -21,13 +23,20 @@ def heuristic_headword(text: str) -> bool | None:
 
 
 class HeuristicClassifier:
-    """ヒューリスティクスで即決し、できないときだけ inner に委ねる ModeClassifier。"""
+    """ヒューリスティクスで即決し、できないときだけ inner に委ねる ModeClassifier。
 
-    def __init__(self, inner: ModeClassifier) -> None:
+    verbose のとき、即決した場合だけその旨を stderr に出す (--verbose 用)。
+    """
+
+    def __init__(self, inner: ModeClassifier, *, verbose: bool = False) -> None:
         self._inner = inner
+        self._verbose = verbose
 
     def classify(self, text: str) -> ModeDecision:
         decided = heuristic_headword(text)
         if decided is not None:
+            if self._verbose:
+                mode = "dictionary" if decided else "translation"
+                print(f"yak: classifier: heuristic → {mode}", file=sys.stderr)
             return ModeDecision(is_dictionary_entry=decided)
         return self._inner.classify(text)

@@ -87,6 +87,32 @@ def test_custom_model_is_passed_through() -> None:
     assert fake.calls[0]["model"] == "jev-1.13.0"
 
 
+def test_verbose_logs_probability_to_stderr(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    classifier, _ = _classifier(0.93, verbose=True)
+    classifier.classify("citation")
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "yak: classifier: jev(jev-latest) noul=0.93 → dictionary\n"
+
+
+def test_verbose_logs_fallback_to_stderr(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fallback = _FakeFallback(is_dictionary_entry=True)
+    classifier, _ = _classifier(0.5, fallback=fallback, verbose=True)
+    classifier.classify("look up")
+    err = capsys.readouterr().err
+    assert "noul=0.50 → uncertain, falling back" in err
+
+
+def test_non_verbose_is_silent(capsys: pytest.CaptureFixture[str]) -> None:
+    classifier, _ = _classifier(0.93)
+    classifier.classify("citation")
+    assert capsys.readouterr().err == ""
+
+
 def test_wraps_typesafe_error() -> None:
     classifier = JevClassifier(cast(TypeSafeClient, _FakeClientRaisingError()))
     with pytest.raises(YakError, match="TypeSafe API error"):

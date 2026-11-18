@@ -52,3 +52,31 @@ def test_heuristic_classifier_delegates_when_undecided() -> None:
     classifier = HeuristicClassifier(inner)
     assert classifier.classify("明日は雨が降る").is_dictionary_entry is False
     assert inner.classify_calls == ["明日は雨が降る"]
+
+
+def test_verbose_logs_heuristic_decision_to_stderr(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    classifier = HeuristicClassifier(
+        _FakeInner(is_dictionary_entry=False), verbose=True
+    )
+    classifier.classify("citation")
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "yak: classifier: heuristic → dictionary\n"
+
+
+def test_verbose_is_silent_when_delegating(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    classifier = HeuristicClassifier(
+        _FakeInner(is_dictionary_entry=False), verbose=True
+    )
+    classifier.classify("明日は雨が降る")
+    assert capsys.readouterr().err == ""
+
+
+def test_non_verbose_is_silent(capsys: pytest.CaptureFixture[str]) -> None:
+    classifier = HeuristicClassifier(_FakeInner(is_dictionary_entry=False))
+    classifier.classify("citation")
+    assert capsys.readouterr().err == ""

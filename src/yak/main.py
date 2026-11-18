@@ -47,6 +47,7 @@ def create_classifier(
     *,
     reasoning_effort: str = DEFAULT_REASONING_EFFORT,
     read_cache: bool = True,
+    verbose: bool = False,
 ) -> ModeClassifier:
     """モード自動判定用バックエンド。テストから独立に差し替えられるよう分離する。
 
@@ -62,13 +63,15 @@ def create_classifier(
     if typesafe_key:
         inner = CachingBackend(
             JevClassifier(
-                TypeSafeClient(api_key=typesafe_key), fallback=openai_classifier
+                TypeSafeClient(api_key=typesafe_key),
+                fallback=openai_classifier,
+                verbose=verbose,
             ),
             open_cache(),
             namespace=f"typesafe:{DEFAULT_JEV_MODEL}",
             read_enabled=read_cache,
         )
-    return HeuristicClassifier(inner)
+    return HeuristicClassifier(inner, verbose=verbose)
 
 
 @click.command()
@@ -107,6 +110,12 @@ def create_classifier(
     "--clear-cache", "clear_cache_flag", is_flag=True, help="Clear the cache and exit"
 )
 @click.option("--oneline", "-1", "oneline", is_flag=True, help="Output a single line")
+@click.option(
+    "--verbose",
+    "-v",
+    is_flag=True,
+    help="Log mode auto-detection decisions to stderr",
+)
 @click.argument("text", required=False)
 def main(
     from_lang: str | None,
@@ -119,6 +128,7 @@ def main(
     no_cache: bool,
     clear_cache_flag: bool,
     oneline: bool,
+    verbose: bool,
     text: str | None,
 ) -> None:
     """Translate TEXT (or stdin) with OpenAI."""
@@ -142,6 +152,7 @@ def main(
                         classifier_model,
                         reasoning_effort=reasoning_effort,
                         read_cache=not no_cache,
+                        verbose=verbose,
                     )
                     if mode == "auto"
                     else None
@@ -169,6 +180,7 @@ def main(
                 classifier_model,
                 reasoning_effort=reasoning_effort,
                 read_cache=not no_cache,
+                verbose=verbose,
             )
             use_dictionary = classifier.classify(text).is_dictionary_entry
         else:
