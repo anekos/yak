@@ -1,11 +1,12 @@
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from click.testing import CliRunner
 
 from yak.cache import open_cache
-from yak.main import main
+from yak.main import create_classifier, main
 from yak.models import (
     AnswerResult,
     DictionaryResult,
@@ -312,6 +313,64 @@ def test_reasoning_effort_applies_to_classifier(
     monkeypatch.setattr("yak.main.create_classifier", fake_classifier_factory)
     CliRunner().invoke(main, ["-r", "low", "hello"])
     assert captured["reasoning_effort"] == "low"
+
+
+class _FakeTypeSafeClient:
+    """TypeSafe クライアントの代役。見出し語確実 (noul=0.95) を返す。"""
+
+    def __init__(self, api_key: str | None = None) -> None:
+        self.api_key = api_key
+        self.calls: list[str] = []
+
+    def system_one(self, state: str, questions: Any, **kwargs: Any) -> Any:
+        self.calls.append(state)
+        return SimpleNamespace(nouls={"headword": SimpleNamespace(noul=0.95)})
+
+
+def _patch_classifier_parts(
+    monkeypatch: pytest.MonkeyPatch, fallback: FakeClassifier
+) -> _FakeTypeSafeClient:
+    client = _FakeTypeSafeClient()
+    monkeypatch.setattr("yak.main.create_backend", lambda model, **kwargs: fallback)
+    monkeypatch.setattr("yak.main.TypeSafeClient", lambda api_key: client)
+    monkeypatch.setattr("yak.main.open_cache", dict)
+    return client
+
+
+def test_create_classifier_decides_single_word_without_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fallback = FakeClassifier(is_dictionary_entry=False)
+    client = _patch_classifier_parts(monkeypatch, fallback)
+    monkeypatch.setenv("TYPESAFE_API_KEY_FOR_YAK", "test-key")
+    classifier = create_classifier("gpt-5-nano")
+    assert classifier.classify("citation").is_dictionary_entry is True
+    assert client.calls == []
+    assert fallback.classify_calls == []
+
+
+def test_create_classifier_uses_jev_when_key_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fallback = FakeClassifier(is_dictionary_entry=False)
+    client = _patch_classifier_parts(monkeypatch, fallback)
+    monkeypatch.setenv("TYPESAFE_API_KEY_FOR_YAK", "test-key")
+    classifier = create_classifier("gpt-5-nano")
+    assert classifier.classify("明日は雨が降る").is_dictionary_entry is True
+    assert client.calls == ["明日は雨が降る"]
+    assert fallback.classify_calls == []
+
+
+def test_create_classifier_falls_back_to_openai_without_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fallback = FakeClassifier(is_dictionary_entry=False)
+    client = _patch_classifier_parts(monkeypatch, fallback)
+    monkeypatch.delenv("TYPESAFE_API_KEY_FOR_YAK", raising=False)
+    classifier = create_classifier("gpt-5-nano")
+    assert classifier.classify("明日は雨が降る").is_dictionary_entry is False
+    assert client.calls == []
+    assert fallback.classify_calls == ["明日は雨が降る"]
 
 
 def test_oneline_dictionary_outputs_first_meaning(

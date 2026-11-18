@@ -5,8 +5,9 @@ import sys
 
 import click
 from openai import OpenAI
+from typesafe_sdk import TypeSafeClient
 
-from yak.backends.base import DictionaryProvider
+from yak.backends.base import DictionaryProvider, ModeClassifier
 from yak.backends.openai import (
     DEFAULT_CLASSIFIER_MODEL,
     DEFAULT_MODEL,
@@ -14,7 +15,9 @@ from yak.backends.openai import (
     REASONING_EFFORTS,
     OpenAIBackend,
 )
+from yak.backends.typesafe import DEFAULT_JEV_MODEL, JevClassifier
 from yak.cache import CachingBackend, clear_cache, open_cache
+from yak.classifier import HeuristicClassifier
 from yak.errors import YakError
 from yak.history import readline_history
 from yak.interactive import InteractiveSession, Mode, run_interactive
@@ -44,11 +47,28 @@ def create_classifier(
     *,
     reasoning_effort: str = DEFAULT_REASONING_EFFORT,
     read_cache: bool = True,
-) -> CachingBackend:
-    """モード自動判定用バックエンド。テストから独立に差し替えられるよう分離する。"""
-    return create_backend(
+) -> ModeClassifier:
+    """モード自動判定用バックエンド。テストから独立に差し替えられるよう分離する。
+
+    ヒューリスティクスで即決できない入力は、TYPESAFE_API_KEY_FOR_YAK が
+    あれば Jev (判定特化モデル) で、なければ OpenAI (`model`) で判定する。
+    Jev の確率が不確実帯のときも OpenAI にフォールバックする。
+    """
+    openai_classifier = create_backend(
         model, reasoning_effort=reasoning_effort, read_cache=read_cache
     )
+    typesafe_key = os.environ.get("TYPESAFE_API_KEY_FOR_YAK")
+    inner: ModeClassifier = openai_classifier
+    if typesafe_key:
+        inner = CachingBackend(
+            JevClassifier(
+                TypeSafeClient(api_key=typesafe_key), fallback=openai_classifier
+            ),
+            open_cache(),
+            namespace=f"typesafe:{DEFAULT_JEV_MODEL}",
+            read_enabled=read_cache,
+        )
+    return HeuristicClassifier(inner)
 
 
 @click.command()
