@@ -10,6 +10,7 @@ from typesafe_sdk import TypeSafeClient
 from yak.backends.base import DictionaryProvider, ModeClassifier
 from yak.backends.openai import (
     DEFAULT_CLASSIFIER_MODEL,
+    DEFAULT_CLASSIFIER_REASONING_EFFORT,
     DEFAULT_MODEL,
     DEFAULT_REASONING_EFFORT,
     REASONING_EFFORTS,
@@ -45,7 +46,7 @@ def create_backend(
 def create_classifier(
     model: str,
     *,
-    reasoning_effort: str = DEFAULT_REASONING_EFFORT,
+    reasoning_effort: str = DEFAULT_CLASSIFIER_REASONING_EFFORT,
     read_cache: bool = True,
     verbose: bool = False,
 ) -> ModeClassifier:
@@ -101,7 +102,15 @@ def create_classifier(
     type=click.Choice(REASONING_EFFORTS),
     default=DEFAULT_REASONING_EFFORT,
     show_default=True,
-    help="Reasoning depth; higher is slower. Applies to both models",
+    help="Reasoning depth for translation/dictionary; higher is slower",
+)
+@click.option(
+    "--classifier-reasoning-effort",
+    envvar="YAK_CLASSIFIER_REASONING_EFFORT",
+    type=click.Choice(REASONING_EFFORTS),
+    default=DEFAULT_CLASSIFIER_REASONING_EFFORT,
+    show_default=True,
+    help="Reasoning depth for mode auto-detection",
 )
 @click.option(
     "--no-cache", is_flag=True, help="Bypass cache reads (results are still saved)"
@@ -125,6 +134,7 @@ def main(
     model: str,
     classifier_model: str,
     reasoning_effort: str,
+    classifier_reasoning_effort: str,
     no_cache: bool,
     clear_cache_flag: bool,
     oneline: bool,
@@ -150,7 +160,7 @@ def main(
                 classifier = (
                     create_classifier(
                         classifier_model,
-                        reasoning_effort=reasoning_effort,
+                        reasoning_effort=classifier_reasoning_effort,
                         read_cache=not no_cache,
                         verbose=verbose,
                     )
@@ -178,7 +188,7 @@ def main(
         if mode == "auto":
             classifier = create_classifier(
                 classifier_model,
-                reasoning_effort=reasoning_effort,
+                reasoning_effort=classifier_reasoning_effort,
                 read_cache=not no_cache,
                 verbose=verbose,
             )

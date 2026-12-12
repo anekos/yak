@@ -270,12 +270,12 @@ def test_classifier_model_envvar(monkeypatch: pytest.MonkeyPatch) -> None:
     assert captured["model"] == "nano-x"
 
 
-def test_reasoning_effort_defaults_to_minimal(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_reasoning_effort_defaults_to_none(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, Any] = {}
     _capture_create_backend(monkeypatch, captured)
     result = CliRunner().invoke(main, ["--translator", "hello"])
     assert result.exit_code == 0
-    assert captured["reasoning_effort"] == "minimal"
+    assert captured["reasoning_effort"] == "none"
 
 
 def test_reasoning_effort_option_beats_envvar(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -298,9 +298,9 @@ def test_reasoning_effort_rejects_unknown_value(fake_backend: FakeBackend) -> No
     assert result.exit_code != 0
 
 
-def test_reasoning_effort_applies_to_classifier(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def _capture_classifier_effort(
+    monkeypatch: pytest.MonkeyPatch, args: list[str], env: dict[str, str] | None = None
+) -> dict[str, Any]:
     captured: dict[str, Any] = {}
 
     def fake_classifier_factory(model: str, **kwargs: Any) -> FakeClassifier:
@@ -311,8 +311,33 @@ def test_reasoning_effort_applies_to_classifier(
         "yak.main.create_backend", lambda model, **kwargs: FakeBackend()
     )
     monkeypatch.setattr("yak.main.create_classifier", fake_classifier_factory)
-    CliRunner().invoke(main, ["-r", "low", "hello"])
-    assert captured["reasoning_effort"] == "low"
+    CliRunner().invoke(main, [*args, "hello"], env=env)
+    return captured
+
+
+def test_classifier_reasoning_effort_defaults_to_minimal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = _capture_classifier_effort(monkeypatch, [])
+    assert captured["reasoning_effort"] == "minimal"
+
+
+def test_reasoning_effort_does_not_apply_to_classifier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = _capture_classifier_effort(monkeypatch, ["-r", "low"])
+    assert captured["reasoning_effort"] == "minimal"
+
+
+def test_classifier_reasoning_effort_option_beats_envvar(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = {"YAK_CLASSIFIER_REASONING_EFFORT": "low"}
+    assert _capture_classifier_effort(monkeypatch, [], env)["reasoning_effort"] == "low"
+    captured = _capture_classifier_effort(
+        monkeypatch, ["--classifier-reasoning-effort", "high"], env
+    )
+    assert captured["reasoning_effort"] == "high"
 
 
 class _FakeTypeSafeClient:

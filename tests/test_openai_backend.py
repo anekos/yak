@@ -5,6 +5,7 @@ from openai import OpenAI, OpenAIError
 
 from yak.backends.openai import (
     DEFAULT_CLASSIFIER_MODEL,
+    DEFAULT_CLASSIFIER_REASONING_EFFORT,
     DEFAULT_MODEL,
     DEFAULT_REASONING_EFFORT,
     OpenAIBackend,
@@ -171,19 +172,23 @@ def test_translate_wraps_openai_error() -> None:
 
 
 def test_default_models() -> None:
-    assert DEFAULT_MODEL == "gpt-5-mini"
+    assert DEFAULT_MODEL == "gpt-6-luna"
     assert DEFAULT_CLASSIFIER_MODEL == "gpt-5-nano"
 
 
-def test_default_reasoning_effort_is_minimal() -> None:
-    assert DEFAULT_REASONING_EFFORT == "minimal"
+def test_default_reasoning_efforts() -> None:
+    assert DEFAULT_REASONING_EFFORT == "none"
+    assert DEFAULT_CLASSIFIER_REASONING_EFFORT == "minimal"
+
+
+def test_backend_default_reasoning_effort_is_none() -> None:
     backend, fake = _backend(
         TranslationResult(
             detected_source_language="English", translated_text="こんにちは"
         )
     )
     backend.translate("hello", None, None, None)
-    assert fake.calls[0]["reasoning_effort"] == "minimal"
+    assert fake.calls[0]["reasoning_effort"] == "none"
 
 
 def test_reasoning_effort_is_passed_through() -> None:

@@ -7,13 +7,16 @@ from pydantic import BaseModel
 from yak.errors import YakError
 from yak.models import AnswerResult, DictionaryResult, ModeDecision, TranslationResult
 
-DEFAULT_MODEL = "gpt-5-mini"
+DEFAULT_MODEL = "gpt-6-luna"
 DEFAULT_CLASSIFIER_MODEL = "gpt-5-nano"
 
 # 推論の深さ。深いほど遅い。どれを受け付けるかはモデル依存
-# ("none" と "xhigh" は gpt-5.1 系のみ)なので、検証は API に任せる。
+# (gpt-5 系は "none" 不可(gpt-5.1 系は可)、gpt-6-luna は "minimal" 不可)なので、
+# 検証は API に任せる。
+# 翻訳・辞書用と判定用でモデルが受け付ける値が違うため、既定値も分ける。
 REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh")
-DEFAULT_REASONING_EFFORT = "minimal"
+DEFAULT_REASONING_EFFORT = "none"
+DEFAULT_CLASSIFIER_REASONING_EFFORT = "minimal"
 
 
 def language_instruction(from_lang: str | None, to_lang: str | None) -> str:

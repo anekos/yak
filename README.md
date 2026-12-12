@@ -28,9 +28,10 @@ yak [OPTIONS] [TEXT]
 | `--to/-t LANG` | 訳先の言語 |
 | `--dictionary/-d` | 辞書モードを強制(意味・発音・例文) |
 | `--translator` | 翻訳モードを強制 |
-| `--model/-m MODEL` | 翻訳・辞書用モデル(envvar: `YAK_MODEL`、デフォルト: `gpt-5-mini`) |
+| `--model/-m MODEL` | 翻訳・辞書用モデル(envvar: `YAK_MODEL`、デフォルト: `gpt-6-luna`) |
 | `--classifier-model MODEL` | モード自動判定用モデル(envvar: `YAK_CLASSIFIER_MODEL`、デフォルト: `gpt-5-nano`) |
-| `--reasoning-effort/-r EFFORT` | 推論の深さ(envvar: `YAK_REASONING_EFFORT`、デフォルト: `minimal`) |
+| `--reasoning-effort/-r EFFORT` | 翻訳・辞書用モデルの推論の深さ(envvar: `YAK_REASONING_EFFORT`、デフォルト: `none`) |
+| `--classifier-reasoning-effort EFFORT` | モード自動判定用モデルの推論の深さ(envvar: `YAK_CLASSIFIER_REASONING_EFFORT`、デフォルト: `minimal`) |
 | `--no-cache` | キャッシュを読まずに翻訳(結果は保存される) |
 | `--clear-cache` | キャッシュを全削除して終了 |
 | `--oneline/-1` | 出力を 1 行にする(辞書モードは最初の意味のみ、翻訳モードは改行をスペースに置換) |
@@ -38,11 +39,13 @@ yak [OPTIONS] [TEXT]
 
 言語未指定なら英日ペアとみなし、原文と逆の言語へ翻訳する。
 
-`--reasoning-effort` は gpt-5 系の推論量を制御する。深いほど訳文の質は上がるが
-遅くなる。指定できる値は `none` / `minimal` / `low` / `medium` / `high` / `xhigh`
-(どれを受け付けるかはモデル依存で、`none` と `xhigh` は gpt-5.1 系のみ)。
-翻訳・辞書用モデルとモード自動判定用モデルの両方に適用される。
-API のデフォルトは `medium` だが、yak は速度優先で `minimal` を既定にしている。
+`--reasoning-effort` / `--classifier-reasoning-effort` は推論量を制御する。
+深いほど訳文や判定の質は上がるが遅くなる。指定できる値は
+`none` / `minimal` / `low` / `medium` / `high` / `xhigh` で、どれを受け付けるかは
+モデル依存(gpt-5-nano などの gpt-5 系は `none` 不可(gpt-5.1 系は可)、gpt-6-luna は `minimal` 不可)。
+受け付ける値がモデルで違うため、翻訳・辞書用と判定用で別々に指定する。
+API のデフォルトは `medium` だが、yak は速度優先でそれぞれのモデルが受け付ける
+最も浅い値(翻訳・辞書は `none`、判定は `minimal`)を既定にしている。
 
 モード未指定の場合は入力を判定し、単語・熟語・慣用句などの
 「辞書の見出し語」なら辞書モード、文なら翻訳モードで処理する。判定は 3 段構え:
