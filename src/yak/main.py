@@ -22,7 +22,7 @@ from yak.classifier import HeuristicClassifier
 from yak.errors import YakError
 from yak.history import readline_history
 from yak.interactive import InteractiveSession, Mode, run_interactive
-from yak.render import oneline_text, render_dictionary
+from yak.render import json_result, oneline_text, render_dictionary
 
 
 def create_backend(
@@ -144,6 +144,12 @@ def create_classifier(
 )
 @click.option("--oneline", "-1", "oneline", is_flag=True, help="Output a single line")
 @click.option(
+    "--json",
+    "json_output",
+    is_flag=True,
+    help='Output the result as JSON with a "mode" field (not in interactive mode)',
+)
+@click.option(
     "--verbose",
     "-v",
     is_flag=True,
@@ -162,6 +168,7 @@ def main(
     no_cache: bool,
     clear_cache_flag: bool,
     oneline: bool,
+    json_output: bool,
     verbose: bool,
     text: str | None,
 ) -> None:
@@ -173,11 +180,15 @@ def main(
             return
         if dictionary and translator:
             raise YakError("cannot use --dictionary and --translator together")
+        if json_output and oneline:
+            raise YakError("cannot use --json and --oneline together")
         mode: Mode = (
             "dictionary" if dictionary else "translation" if translator else "auto"
         )
         if text is None:
             if sys.stdin.isatty():
+                if json_output:
+                    raise YakError("--json is not available in interactive mode")
                 backend = create_backend(
                     model, reasoning_effort=reasoning_effort, read_cache=not no_cache
                 )
@@ -220,17 +231,18 @@ def main(
         if use_dictionary:
             if not isinstance(backend, DictionaryProvider):
                 raise YakError("this backend does not support dictionary mode")
-            click.echo(
-                render_dictionary(
-                    backend.lookup(text, from_lang, to_lang, None),
-                    oneline=oneline,
-                )
-            )
+            entry = backend.lookup(text, from_lang, to_lang, None)
+            if json_output:
+                click.echo(json_result("dictionary", entry))
+            else:
+                click.echo(render_dictionary(entry, oneline=oneline))
         else:
-            translated = backend.translate(
-                text, from_lang, to_lang, None
-            ).translated_text
-            click.echo(oneline_text(translated) if oneline else translated)
+            result = backend.translate(text, from_lang, to_lang, None)
+            if json_output:
+                click.echo(json_result("translation", result))
+            else:
+                translated = result.translated_text
+                click.echo(oneline_text(translated) if oneline else translated)
     except YakError as e:
         click.echo(f"yak: {e}", err=True)
         sys.exit(1)

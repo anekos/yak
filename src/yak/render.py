@@ -1,4 +1,7 @@
+import json
 import re
+
+from pydantic import BaseModel
 
 from yak.models import DictionaryResult
 
@@ -19,3 +22,8 @@ def render_dictionary(result: DictionaryResult, *, oneline: bool = False) -> str
 
 def oneline_text(text: str) -> str:
     return re.sub(r"\s*\n\s*", " ", text.strip())
+
+
+def json_result(mode: str, result: BaseModel) -> str:
+    """--json 用。どちらのモードで処理したかを "mode" に入れ、結果の各項目と並べる。"""
+    return json.dumps({"mode": mode, **result.model_dump()}, ensure_ascii=False)

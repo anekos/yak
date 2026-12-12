@@ -1,3 +1,5 @@
+import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -442,3 +444,48 @@ def test_oneline_translation_joins_lines(monkeypatch: pytest.MonkeyPatch) -> Non
     result = CliRunner().invoke(main, ["--translator", "--oneline", "hello"])
     assert result.exit_code == 0
     assert result.output == "一行目。 二行目。\n"
+
+
+def test_json_translation(fake_backend: FakeBackend) -> None:
+    result = CliRunner().invoke(main, ["--translator", "--json", "hello"])
+    assert result.exit_code == 0
+    assert json.loads(result.output) == {
+        "mode": "translation",
+        "detected_source_language": "English",
+        "translated_text": "こんにちは",
+    }
+    assert "こんにちは" in result.output
+
+
+def test_json_dictionary(fake_backend: FakeBackend) -> None:
+    result = CliRunner().invoke(main, ["-d", "--json", "cat"])
+    assert result.exit_code == 0
+    assert json.loads(result.output) == {
+        "mode": "dictionary",
+        "meanings": ["猫"],
+        "pronunciation": {"katakana": "キャット", "ipa": "/kæt/"},
+        "examples": ["I have a cat."],
+    }
+
+
+def test_json_with_oneline_is_rejected(fake_backend: FakeBackend) -> None:
+    result = CliRunner().invoke(main, ["--json", "-1", "hello"])
+    assert result.exit_code == 1
+    assert "--json" in result.output
+    assert fake_backend.translate_calls == []
+
+
+def test_json_is_rejected_in_interactive_mode(
+    monkeypatch: pytest.MonkeyPatch, fake_backend: FakeBackend
+) -> None:
+    fake_sys = SimpleNamespace(
+        stdin=SimpleNamespace(isatty=lambda: True), exit=sys.exit
+    )
+    monkeypatch.setattr("yak.main.sys", fake_sys)
+    monkeypatch.setattr(
+        "yak.main.run_interactive",
+        lambda session: pytest.fail("interactive mode should not start"),
+    )
+    result = CliRunner().invoke(main, ["--json"])
+    assert result.exit_code == 1
+    assert "interactive" in result.output

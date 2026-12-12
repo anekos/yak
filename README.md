@@ -42,6 +42,7 @@ yak [OPTIONS] [TEXT]
 | `--no-cache` | キャッシュを読まずに翻訳(結果は保存される) |
 | `--clear-cache` | キャッシュを全削除して終了 |
 | `--oneline/-1` | 出力を 1 行にする(辞書モードは最初の意味のみ、翻訳モードは改行をスペースに置換) |
+| `--json` | 結果を JSON で出力する(下記。対話モードと `--oneline` とは併用不可) |
 | `--verbose/-v` | モード自動判定の判定過程を stderr に出す |
 
 言語未指定なら英日ペアとみなし、原文と逆の言語へ翻訳する。
@@ -79,6 +80,21 @@ yak -1 cat                # → 猫 (1 行出力)
 echo "hello" | yak        # stdin から
 yak                       # 対話モード
 ```
+
+### JSON 出力
+
+`--json` をつけると結果を 1 行の JSON で出す。`mode` にどちらのモードで処理したかが入り、
+残りの項目はモードごとに異なる。
+
+```
+$ yak --json hello
+{"mode": "translation", "detected_source_language": "English", "translated_text": "こんにちは"}
+$ yak --json cat | jq -r '.meanings[0]'
+猫
+```
+
+辞書モードの項目は `meanings`(意味の配列)、`pronunciation`(`katakana` と `ipa`)、
+`examples`(例文の配列)。
 
 ### 対話モード
 
