@@ -16,12 +16,28 @@ Mode = Literal["dictionary", "translation", "auto"]
 # 質問モードに渡すセッション文脈の上限(プロンプトの肥大化を防ぐ)。
 MAX_CONTEXT_ENTRIES = 20
 
+_MODE_COMMANDS: dict[str, Mode] = {
+    "d": "dictionary",
+    "t": "translation",
+    "auto": "auto",
+}
+_MODE_LABELS: dict[Mode, str] = {
+    "dictionary": "辞書",
+    "translation": "翻訳",
+    "auto": "自動判定",
+}
+COMMAND_HELP = """\
+:d / :t / :auto  モードを辞書 / 翻訳 / 自動判定に切り替える
+:from [LANG]     原文の言語を指定する(省略で自動)
+:to [LANG]       訳先の言語を指定する(省略で自動)
+:help            このヘルプを表示する"""
+
 
 class InteractiveSession:
     """対話モードの 1 セッション。
 
     `!` prefix でシステムプロンプトを追記、`?` prefix でセッションの文脈を
-    踏まえた質問ができる。
+    踏まえた質問、`:` prefix でモードや言語の切り替えができる。
     """
 
     def __init__(
@@ -45,6 +61,8 @@ class InteractiveSession:
 
     def handle_line(self, line: str) -> str:
         line = line.strip()
+        if line.startswith(":"):
+            return self._command(line[1:].strip())
         if line == "!":
             self._instructions.clear()
             return "[system prompt をクリアしました]"
@@ -72,6 +90,25 @@ class InteractiveSession:
         output = oneline_text(translated) if self._oneline else translated
         self._remember(line, output)
         return output
+
+    def _command(self, command: str) -> str:
+        name, _, arg = command.partition(" ")
+        arg = arg.strip()
+        if name in _MODE_COMMANDS and not arg:
+            mode = _MODE_COMMANDS[name]
+            if mode == "auto" and self._classifier is None:
+                raise YakError("auto mode requires a classifier")
+            self._mode = mode
+            return f"[モード: {_MODE_LABELS[mode]}]"
+        if name == "from":
+            self._from_lang = arg or None
+            return f"[原文の言語: {arg or '自動'}]"
+        if name == "to":
+            self._to_lang = arg or None
+            return f"[訳先の言語: {arg or '自動'}]"
+        if name == "help" and not arg:
+            return COMMAND_HELP
+        raise YakError(f"unknown command: :{command} (:help でコマンド一覧)")
 
     def _answer(self, question: str, extra: str | None) -> str:
         if not question:

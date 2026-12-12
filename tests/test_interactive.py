@@ -325,3 +325,79 @@ def test_oneline_does_not_affect_bang_feedback() -> None:
     feedback = session.handle_line("!Use polite form.")
     assert feedback == "[system prompt 追加] Use polite form."
     assert session.handle_line("!") == "[system prompt をクリアしました]"
+
+
+def test_colon_d_switches_to_dictionary_mode() -> None:
+    backend = FakeBackend()
+    session = _session(backend)
+    assert session.handle_line(":d") == "[モード: 辞書]"
+    session.handle_line("cat")
+    assert backend.lookup_calls[0]["text"] == "cat"
+    assert backend.translate_calls == []
+
+
+def test_colon_t_switches_to_translation_mode() -> None:
+    backend = FakeBackend()
+    session = _session(backend, mode="dictionary")
+    assert session.handle_line(":t") == "[モード: 翻訳]"
+    session.handle_line("cat")
+    assert backend.translate_calls[0]["text"] == "cat"
+
+
+def test_colon_auto_switches_to_auto_mode() -> None:
+    backend = FakeBackend()
+    classifier = FakeClassifier(is_dictionary_entry=True)
+    session = _session(backend, classifier=classifier)
+    assert session.handle_line(":auto") == "[モード: 自動判定]"
+    session.handle_line("cat")
+    assert classifier.classify_calls == ["cat"]
+    assert backend.lookup_calls[0]["text"] == "cat"
+
+
+def test_colon_auto_without_classifier_raises() -> None:
+    session = _session(FakeBackend())
+    with pytest.raises(YakError):
+        session.handle_line(":auto")
+
+
+def test_colon_to_sets_and_clears_target_language() -> None:
+    backend = FakeBackend()
+    session = _session(backend)
+    assert session.handle_line(":to フランス語") == "[訳先の言語: フランス語]"
+    session.handle_line("hello")
+    assert backend.translate_calls[0]["to"] == "フランス語"
+    assert session.handle_line(":to") == "[訳先の言語: 自動]"
+    session.handle_line("hello")
+    assert backend.translate_calls[1]["to"] is None
+
+
+def test_colon_from_sets_source_language() -> None:
+    backend = FakeBackend()
+    session = _session(backend)
+    assert session.handle_line(":from English") == "[原文の言語: English]"
+    session.handle_line("hello")
+    assert backend.translate_calls[0]["from"] == "English"
+
+
+def test_colon_help_lists_commands() -> None:
+    output = _session(FakeBackend()).handle_line(":help")
+    assert ":to" in output
+    assert ":auto" in output
+
+
+def test_unknown_colon_command_raises() -> None:
+    backend = FakeBackend()
+    session = _session(backend)
+    with pytest.raises(YakError, match="unknown command"):
+        session.handle_line(":nope")
+    with pytest.raises(YakError):
+        session.handle_line(":d extra")
+    assert backend.translate_calls == []
+
+
+def test_colon_command_is_not_added_to_context() -> None:
+    backend = FakeBackend()
+    session = _session(backend)
+    session.handle_line(":to English")
+    session.handle_line("? 何をした?")
+    assert backend.ask_calls[0]["context"] is None

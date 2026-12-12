@@ -84,6 +84,11 @@ def create_classifier(
         "  !             Clear the added system prompts\n"
         "  ?QUESTION     Ask a question instead of translating\n"
         "                (the last 20 exchanges are passed as context)\n"
+        "  :d / :t       Switch to dictionary / translation mode\n"
+        "  :auto         Switch to mode auto-detection\n"
+        "  :from [LANG]  Set the source language (empty for auto)\n"
+        "  :to [LANG]    Set the target language (empty for auto)\n"
+        "  :help         List these : commands\n"
         "  Ctrl-D/C      Quit\n\n"
         "Environment variables:\n\n"
         "\b\n"
@@ -176,15 +181,13 @@ def main(
                 backend = create_backend(
                     model, reasoning_effort=reasoning_effort, read_cache=not no_cache
                 )
-                classifier = (
-                    create_classifier(
-                        classifier_model,
-                        reasoning_effort=classifier_reasoning_effort,
-                        read_cache=not no_cache,
-                        verbose=verbose,
-                    )
-                    if mode == "auto"
-                    else None
+                # :auto で途中から自動判定に切り替えられるよう、
+                # モードによらず分類器を用意する (生成だけでは API を呼ばない)。
+                classifier = create_classifier(
+                    classifier_model,
+                    reasoning_effort=classifier_reasoning_effort,
+                    read_cache=not no_cache,
+                    verbose=verbose,
                 )
                 with readline_history():
                     run_interactive(
