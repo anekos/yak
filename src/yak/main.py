@@ -77,6 +77,14 @@ def create_classifier(
 
 @click.command(
     epilog=(
+        "Interactive mode: run without TEXT from a terminal to translate "
+        "line by line.\n\n"
+        "\b\n"
+        "  !INSTRUCTION  Add a session-only system prompt\n"
+        "  !             Clear the added system prompts\n"
+        "  ?QUESTION     Ask a question instead of translating\n"
+        "                (the last 20 exchanges are passed as context)\n"
+        "  Ctrl-D/C      Quit\n\n"
         "Environment variables:\n\n"
         "\b\n"
         "  OPENAI_API_KEY_FOR_YAK    OpenAI API key (required)\n"
