@@ -11,10 +11,17 @@ make install  # uv tool としてインストール
 
 ## 設定
 
-環境変数 `OPENAI_API_KEY_FOR_YAK` に OpenAI API キーを設定する。
+環境変数で設定する。`YAK_*` は括弧内のオプションの既定値になり、
+オプションを指定した場合はそちらが優先される。
 
-任意で `TYPESAFE_API_KEY_FOR_YAK` に TypeSafe API キーを設定すると、
-モード自動判定に判定特化モデル Jev を使う(下記)。
+| 環境変数 | 内容 | 未設定時 |
+|---|---|---|
+| `OPENAI_API_KEY_FOR_YAK` | OpenAI API キー(必須) | エラー |
+| `TYPESAFE_API_KEY_FOR_YAK` | TypeSafe API キー。設定するとモード自動判定に判定特化モデル Jev を使う(下記) | Jev を使わない |
+| `YAK_MODEL` | 翻訳・辞書用モデル(`--model`) | `gpt-6-luna` |
+| `YAK_CLASSIFIER_MODEL` | モード自動判定用モデル(`--classifier-model`) | `gpt-5-nano` |
+| `YAK_REASONING_EFFORT` | 翻訳・辞書用モデルの推論の深さ(`--reasoning-effort`) | `none` |
+| `YAK_CLASSIFIER_REASONING_EFFORT` | モード自動判定用モデルの推論の深さ(`--classifier-reasoning-effort`) | `minimal` |
 
 ## 使い方
 

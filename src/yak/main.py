@@ -75,7 +75,14 @@ def create_classifier(
     return HeuristicClassifier(inner, verbose=verbose)
 
 
-@click.command()
+@click.command(
+    epilog=(
+        "Environment variables:\n\n"
+        "\b\n"
+        "  OPENAI_API_KEY_FOR_YAK    OpenAI API key (required)\n"
+        "  TYPESAFE_API_KEY_FOR_YAK  TypeSafe API key; enables the Jev classifier"
+    )
+)
 @click.option("--from", "-f", "from_lang", default=None, help="Source language")
 @click.option("--to", "-t", "to_lang", default=None, help="Target language")
 @click.option("--dictionary", "-d", is_flag=True, help="Force dictionary mode")
@@ -86,6 +93,7 @@ def create_classifier(
     envvar="YAK_MODEL",
     default=DEFAULT_MODEL,
     show_default=True,
+    show_envvar=True,
     help="OpenAI model",
 )
 @click.option(
@@ -93,6 +101,7 @@ def create_classifier(
     envvar="YAK_CLASSIFIER_MODEL",
     default=DEFAULT_CLASSIFIER_MODEL,
     show_default=True,
+    show_envvar=True,
     help="OpenAI model for mode auto-detection",
 )
 @click.option(
@@ -102,6 +111,7 @@ def create_classifier(
     type=click.Choice(REASONING_EFFORTS),
     default=DEFAULT_REASONING_EFFORT,
     show_default=True,
+    show_envvar=True,
     help="Reasoning depth for translation/dictionary; higher is slower",
 )
 @click.option(
@@ -110,6 +120,7 @@ def create_classifier(
     type=click.Choice(REASONING_EFFORTS),
     default=DEFAULT_CLASSIFIER_REASONING_EFFORT,
     show_default=True,
+    show_envvar=True,
     help="Reasoning depth for mode auto-detection",
 )
 @click.option(
