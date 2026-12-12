@@ -1,9 +1,13 @@
 from collections.abc import Callable
+from pathlib import Path
+
+import diskcache
 
 import pytest
 
 from tests.test_cli import FakeBackend, FakeClassifier
 from yak.backends.base import ModeClassifier
+from yak.cache import CachingBackend
 from yak.errors import YakError
 from yak.interactive import InteractiveSession, Mode, run_interactive
 from yak.models import AnswerResult, DictionaryResult, Pronunciation, TranslationResult
@@ -401,3 +405,77 @@ def test_colon_command_is_not_added_to_context() -> None:
     session.handle_line(":to English")
     session.handle_line("? 何をした?")
     assert backend.ask_calls[0]["context"] is None
+
+
+def _caching_session(
+    tmp_path: Path, backend: FakeBackend, mode: Mode = "translation"
+) -> InteractiveSession:
+    caching = CachingBackend(
+        backend, diskcache.Cache(str(tmp_path / "cache")), namespace="test"
+    )
+    return _session(caching, mode=mode)  # type: ignore[arg-type]
+
+
+def test_retry_redoes_last_input_without_cache(tmp_path: Path) -> None:
+    backend = FakeBackend()
+    session = _caching_session(tmp_path, backend)
+    session.handle_line("hello")
+    session.handle_line("hello")
+    assert len(backend.translate_calls) == 1
+    assert session.handle_line(":retry") == "こんにちは"
+    assert len(backend.translate_calls) == 2
+    assert session.handle_line(":r") == "こんにちは"
+    assert len(backend.translate_calls) == 3
+
+
+def test_retry_uses_current_mode_and_instructions() -> None:
+    backend = FakeBackend()
+    session = _session(backend)
+    session.handle_line("cat")
+    session.handle_line(":d")
+    session.handle_line("!Be brief.")
+    session.handle_line(":retry")
+    assert backend.lookup_calls[0]["text"] == "cat"
+    assert backend.lookup_calls[0]["extra"] == "Be brief."
+
+
+def test_retry_reclassifies_without_cache(tmp_path: Path) -> None:
+    classifier = FakeClassifier()
+    cached_classifier = CachingBackend(
+        classifier, diskcache.Cache(str(tmp_path / "cache")), namespace="test"
+    )
+    session = _session(FakeBackend(), mode="auto", classifier=cached_classifier)  # type: ignore[arg-type]
+    session.handle_line("cat")
+    session.handle_line(":retry")
+    assert classifier.classify_calls == ["cat", "cat"]
+
+
+def test_retry_replaces_context_entry() -> None:
+    backend = FakeBackend()
+    session = _session(backend)
+    session.handle_line("hello")
+    session.handle_line(":retry")
+    session.handle_line("? ok?")
+    assert backend.ask_calls[0]["context"] == "Input: hello\nOutput: こんにちは"
+
+
+def test_retry_question_does_not_see_its_own_failed_answer() -> None:
+    backend = FakeBackend()
+    session = _session(backend)
+    session.handle_line("hello")
+    session.handle_line("? 意味は?")
+    session.handle_line(":retry")
+    assert backend.ask_calls[1]["context"] == backend.ask_calls[0]["context"]
+
+
+def test_retry_after_error_reruns_input() -> None:
+    session = _session(FakeBackend(), mode="auto", classifier=None)
+    with pytest.raises(YakError):
+        session.handle_line("hello")
+    session.handle_line(":t")
+    assert session.handle_line(":retry") == "こんにちは"
+
+
+def test_retry_without_previous_input_raises() -> None:
+    with pytest.raises(YakError, match="やり直す入力"):
+        _session(FakeBackend()).handle_line(":retry")

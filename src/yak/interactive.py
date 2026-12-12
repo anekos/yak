@@ -8,6 +8,7 @@ from yak.backends.base import (
     QuestionAnswerer,
     Translator,
 )
+from yak.cache import cache_reads_bypassed
 from yak.errors import YakError
 from yak.render import oneline_text, render_dictionary
 
@@ -30,6 +31,7 @@ COMMAND_HELP = """\
 :d / :t / :auto  モードを辞書 / 翻訳 / 自動判定に切り替える
 :from [LANG]     原文の言語を指定する(省略で自動)
 :to [LANG]       訳先の言語を指定する(省略で自動)
+:retry / :r      直前の入力をキャッシュを使わずにやり直す
 :help            このヘルプを表示する"""
 
 
@@ -58,6 +60,9 @@ class InteractiveSession:
         self._oneline = oneline
         self._instructions: list[str] = []
         self._context: list[tuple[str, str]] = []
+        # :retry 用。直前に処理した入力と、その結果を文脈に積んだかどうか。
+        self._last_input: str | None = None
+        self._last_remembered = False
 
     def handle_line(self, line: str) -> str:
         line = line.strip()
@@ -70,6 +75,11 @@ class InteractiveSession:
             instruction = line[1:].strip()
             self._instructions.append(instruction)
             return f"[system prompt 追加] {instruction}"
+        self._last_input = line
+        self._last_remembered = False
+        return self._process(line)
+
+    def _process(self, line: str) -> str:
         extra = "\n".join(self._instructions) if self._instructions else None
         if line.startswith("?"):
             return self._answer(line[1:].strip(), extra)
@@ -106,9 +116,25 @@ class InteractiveSession:
         if name == "to":
             self._to_lang = arg or None
             return f"[訳先の言語: {arg or '自動'}]"
+        if name in ("retry", "r") and not arg:
+            return self._retry()
         if name == "help" and not arg:
             return COMMAND_HELP
         raise YakError(f"unknown command: :{command} (:help でコマンド一覧)")
+
+    def _retry(self) -> str:
+        """直前の入力を、現在のモード・言語・追加指示で、キャッシュを読まずに再実行する。
+
+        モード判定のキャッシュも読まないので、判定ミスもやり直しの対象になる。
+        失敗した結果が文脈に残らないよう、積んでいた分は取り除いてから実行する。
+        """
+        if self._last_input is None:
+            raise YakError("やり直す入力がありません")
+        if self._last_remembered:
+            self._context.pop()
+            self._last_remembered = False
+        with cache_reads_bypassed():
+            return self._process(self._last_input)
 
     def _answer(self, question: str, extra: str | None) -> str:
         if not question:
@@ -123,6 +149,7 @@ class InteractiveSession:
     def _remember(self, user_input: str, output: str) -> None:
         self._context.append((user_input, output))
         del self._context[:-MAX_CONTEXT_ENTRIES]
+        self._last_remembered = True
 
     def _context_text(self) -> str | None:
         if not self._context:

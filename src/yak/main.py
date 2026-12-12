@@ -88,6 +88,7 @@ def create_classifier(
         "  :auto         Switch to mode auto-detection\n"
         "  :from [LANG]  Set the source language (empty for auto)\n"
         "  :to [LANG]    Set the target language (empty for auto)\n"
+        "  :retry, :r    Redo the last input without reading the cache\n"
         "  :help         List these : commands\n"
         "  Ctrl-D/C      Quit\n\n"
         "Environment variables:\n\n"

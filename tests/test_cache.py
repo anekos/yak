@@ -5,7 +5,7 @@ import pytest
 
 from tests.test_cli import FakeBackend, FakeClassifier
 from tests.test_interactive import TranslateOnlyBackend
-from yak.cache import CachingBackend
+from yak.cache import CachingBackend, cache_reads_bypassed
 from yak.errors import YakError
 from yak.models import DictionaryResult, Pronunciation
 
@@ -153,3 +153,34 @@ def test_classify_with_translate_only_inner_raises(tmp_path: Path) -> None:
     )
     with pytest.raises(YakError, match="mode classification"):
         caching.classify("cat")
+
+
+def test_bypassed_reads_call_inner_and_overwrite_cache(tmp_path: Path) -> None:
+    backend = FakeBackend()
+    caching = CachingBackend(backend, _make_cache(tmp_path), namespace="test")
+    caching.translate("hello", None, None, None)
+    with cache_reads_bypassed():
+        caching.translate("hello", None, None, None)
+    assert len(backend.translate_calls) == 2
+    caching.translate("hello", None, None, None)
+    assert len(backend.translate_calls) == 2
+
+
+def test_bypass_applies_to_nested_caching_backends(tmp_path: Path) -> None:
+    classifier = FakeClassifier()
+    cache = _make_cache(tmp_path)
+    inner = CachingBackend(classifier, cache, namespace="inner")
+    outer = CachingBackend(inner, cache, namespace="outer")
+    outer.classify("cat")
+    with cache_reads_bypassed():
+        outer.classify("cat")
+    assert classifier.classify_calls == ["cat", "cat"]
+
+
+def test_bypass_ends_after_context(tmp_path: Path) -> None:
+    backend = FakeBackend()
+    caching = CachingBackend(backend, _make_cache(tmp_path), namespace="test")
+    with cache_reads_bypassed():
+        caching.translate("hello", None, None, None)
+    caching.translate("hello", None, None, None)
+    assert len(backend.translate_calls) == 1

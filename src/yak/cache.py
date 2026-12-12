@@ -1,3 +1,6 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 import diskcache
@@ -21,6 +24,22 @@ def cache_directory() -> Path:
 
 def open_cache() -> diskcache.Cache:
     return diskcache.Cache(str(cache_directory()), size_limit=CACHE_SIZE_LIMIT)
+
+
+# True の間、全 CachingBackend がキャッシュを読まない (結果の保存はする)。
+# 分類器は CachingBackend が入れ子になるので、個々のインスタンスでなく
+# 呼び出し単位で切り替えられるようにしている。
+_bypass_reads: ContextVar[bool] = ContextVar("yak_bypass_cache_reads", default=False)
+
+
+@contextmanager
+def cache_reads_bypassed() -> Iterator[None]:
+    """この中の呼び出しはキャッシュを読まずに API を呼び、結果で上書きする。"""
+    token = _bypass_reads.set(True)
+    try:
+        yield
+    finally:
+        _bypass_reads.reset(token)
 
 
 def clear_cache() -> int:
@@ -49,6 +68,9 @@ class CachingBackend:
         self._namespace = namespace
         self._read_enabled = read_enabled
 
+    def _reads_cache(self) -> bool:
+        return self._read_enabled and not _bypass_reads.get()
+
     def translate(
         self,
         text: str,
@@ -64,7 +86,7 @@ class CachingBackend:
             to_lang,
             extra_instruction,
         )
-        if self._read_enabled:
+        if self._reads_cache():
             cached = self._cache.get(key)
             if cached is not None:
                 return TranslationResult.model_validate(cached)
@@ -89,7 +111,7 @@ class CachingBackend:
             to_lang,
             extra_instruction,
         )
-        if self._read_enabled:
+        if self._reads_cache():
             cached = self._cache.get(key)
             if cached is not None:
                 return DictionaryResult.model_validate(cached)
@@ -106,7 +128,7 @@ class CachingBackend:
         extra_instruction: str | None,
     ) -> AnswerResult:
         key = ("ask", self._namespace, question, context, extra_instruction)
-        if self._read_enabled:
+        if self._reads_cache():
             cached = self._cache.get(key)
             if cached is not None:
                 return AnswerResult.model_validate(cached)
@@ -118,7 +140,7 @@ class CachingBackend:
 
     def classify(self, text: str) -> ModeDecision:
         key = ("classify", self._namespace, text, None, None, None)
-        if self._read_enabled:
+        if self._reads_cache():
             cached = self._cache.get(key)
             if cached is not None:
                 return ModeDecision.model_validate(cached)
